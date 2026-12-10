@@ -1,0 +1,7 @@
+bin/
+datasets/
+inbound/
+spool/
+__pycache__/
+.pytest_cache/
+*.pyc

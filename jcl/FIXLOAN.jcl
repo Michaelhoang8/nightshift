@@ -1,0 +1,16 @@
+//LNFIX    JOB (CU0001),'MASTER FIELD FIX',CLASS=A,MSGCLASS=X
+//*-------------------------------------------------------------------
+//* CORRECT ONE FIELD ON ONE LOAN. EVERY CHANGE IS AUDITED IN SYSOUT.
+//* CHANGE TICKET REQUIRED: SET TICKET, LOAN, FIELD AND VALUE.
+//*-------------------------------------------------------------------
+//         SET TICKET=NONE
+//         SET LOAN=NONE
+//         SET FIELD=NONE
+//         SET VALUE=NONE
+//*
+//STEP010  EXEC PGM=LNFIX
+//LOANMST  DD DSN=CU.LOAN.MASTER,DISP=OLD
+//SYSIN    DD *,SYMBOLS=JCLONLY
+* CHANGE TICKET &TICKET
+KEY=&LOAN FIELD=&FIELD VALUE=&VALUE
+/*
