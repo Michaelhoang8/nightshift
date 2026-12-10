@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nightshift: a credit union's overnight loan batch in COBOL</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%23000%22/%3E%3Crect x=%223%22 y=%2211%22 width=%227%22 height=%222%22 fill=%22%232fd65a%22/%3E%3C/svg%3E">
+<meta name="description" content="A month of nightly loan processing for a fictional credit union, written in COBOL and JCL. Browse every job's output on a 3270-style screen and read the printed statements.">
+<style>
+@font-face { font-family: "Term3270"; src: url(fonts/3270.woff2) format("woff2"); font-display: block; }
+@font-face { font-family: "Plex Sans"; src: url(fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2"); font-weight: 400; }
+@font-face { font-family: "Plex Sans"; src: url(fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2"); font-weight: 600; }
+@font-face { font-family: "Plex Mono"; src: url(fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2"); font-weight: 400; }
+@font-face { font-family: "Plex Mono"; src: url(fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2"); font-weight: 500; }
+
+:root {
+  --floor: #c9ced1;        /* computer-room concrete */
+  --floor-deep: #b4bbbf;
+  --ink: #1e2427;
+  --ink-soft: #4d575c;
+  --putty: #d8d0bd;        /* terminal casing */
+  --putty-edge: #a59c88;
+  --glass: #000;
+  /* the seven 3270 colours */
+  --t-green: #2fd65a; --t-turq: #4fd8d0; --t-white: #eef2ee; --t-red: #ff5a5a;
+  --t-yellow: #ffe45c; --t-pink: #ff79e6; --t-blue: #7c9dff;
+  --paper: #f7f9f2; --bar: #d8ebd3; --paper-ink: #24302a;
+  --alarm: #c8312b; --amber: #d48a12; --sea: #2a6fa5;
+}
+* { box-sizing: border-box; }
+html { background: var(--floor); color: var(--ink); }
+body { margin: 0; font: 400 17px/1.55 "Plex Sans", system-ui, sans-serif; }
+a { color: var(--sea); }
+:focus-visible { outline: 3px solid var(--sea); outline-offset: 3px; }
+
+.wrap { max-width: 1360px; margin: 0 auto; padding: 28px 28px 64px; }
+header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+h1 { font: 600 30px/1.1 "Plex Sans"; margin: 0; letter-spacing: -0.01em; }
+h1 .sub { font-weight: 400; color: var(--ink-soft); }
+.intro { max-width: 68ch; margin: 12px 0 26px; color: var(--ink); }
+.repo { font-weight: 600; text-decoration: none; border-bottom: 2px solid currentColor; }
+
+.desk { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 28px; align-items: start; }
+@media (max-width: 1100px) { .desk { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  .wrap { padding: 18px 14px 48px; }
+  .terminal { padding: 12px 10px 10px; border-radius: 14px; }
+  .bezel { padding: 8px; border-radius: 10px; }
+  .brand { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .paper { padding-left: 40px; padding-right: 40px; font-size: 12px; }
+}
+
+/* ---------------------------------------------------------- terminal */
+.terminal {
+  background: linear-gradient(#e0d9c7, var(--putty) 30%, #cfc6b1);
+  border-radius: 22px 22px 14px 14px; padding: 26px 26px 16px;
+  box-shadow: inset 0 2px 0 #f0ead9, inset 0 -3px 0 var(--putty-edge), 0 18px 30px -18px rgba(30, 36, 39, .55);
+}
+.bezel { background: #262421; border-radius: 14px; padding: 18px 20px; box-shadow: inset 0 0 0 2px #3a3733, inset 0 6px 18px #000; }
+.screen {
+  background: var(--glass); border-radius: 6px; padding: .6em .8em .4em; overflow-x: auto; overflow-y: hidden;
+  font-family: "Term3270", monospace; color: var(--t-green); line-height: 1.18; outline: none;
+  text-shadow: 0 0 3px rgba(47, 214, 90, .28);
+  white-space: pre; cursor: default; position: relative;
+}
+.screen:focus-visible { box-shadow: 0 0 0 3px var(--t-turq); }
+.row { height: 1.18em; }
+.screen span { white-space: pre; }
+.g { color: var(--t-green); } .tq { color: var(--t-turq); } .w { color: var(--t-white); } .r { color: var(--t-red); }
+.y { color: var(--t-yellow); } .p { color: var(--t-pink); } .b { color: var(--t-blue); }
+.rev { background: var(--t-red); color: #000; text-shadow: none; }
+.hot { cursor: pointer; }
+.hot:hover { text-decoration: underline; }
+.sel { background: #12341c; }
+.sel .np { color: var(--t-white); }
+.cmd { font: inherit; color: var(--t-green); background: transparent; border: 0; border-bottom: 1px solid var(--t-green);
+       width: 38ch; height: 1.18em; line-height: 1; padding: 0; margin: 0; vertical-align: top; outline: none;
+       caret-color: var(--t-green); text-shadow: inherit; border-radius: 0; }
+.oia { margin-top: .45em; border-top: 1px solid #1f5c2e; padding-top: .2em; color: var(--t-turq); opacity: .85; }
+.brand { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font: 600 12px/1 "Plex Sans";
+         color: #7a725f; letter-spacing: .06em; }
+.brand .lamp { width: 9px; height: 9px; border-radius: 50%; background: #5fd36f; box-shadow: 0 0 6px #5fd36f; display: inline-block; margin-right: 8px; }
+.keys { display: flex; flex-wrap: wrap; gap: 6px; }
+.keys button { font: 500 11px/1 "Plex Sans"; color: #4b4436; background: #e4dccb; border: 1px solid var(--putty-edge);
+               border-bottom-width: 3px; border-radius: 4px; padding: 6px 8px; cursor: pointer; }
+.keys button:active { border-bottom-width: 1px; transform: translateY(2px); }
+.hint { font-size: 14px; color: var(--ink-soft); margin: 10px 4px 0; }
+.hint kbd { font: 500 12px "Plex Mono"; background: #e3e6e7; border: 1px solid var(--floor-deep); border-radius: 3px; padding: 1px 5px; }
+
+/* ---------------------------------------------------------- steps */
+.steps { list-style: none; margin: 22px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; }
+@media (max-width: 760px) { .steps { grid-template-columns: repeat(2, 1fr); } }
+.steps li { position: relative; }
+.steps button { width: 100%; text-align: left; background: none; border: 0; border-top: 3px solid var(--ink); padding: 8px 12px 6px 0;
+                font: 400 14px/1.35 "Plex Sans"; color: var(--ink); cursor: pointer; }
+.steps button:hover .what { text-decoration: underline; }
+.steps .id { display: block; font: 500 12px "Plex Mono"; color: var(--ink-soft); }
+.steps .what { font-weight: 600; }
+.steps .rc { display: block; font: 500 12px "Plex Mono"; margin-top: 2px; }
+.steps li.bad button { border-top-color: var(--alarm); }
+.steps li.bad .rc { color: var(--alarm); }
+.steps li.skip button { border-top-style: dashed; border-top-color: #8b9599; color: var(--ink-soft); }
+
+/* ---------------------------------------------------------- month */
+.month h2, .printer h2 { font: 600 19px/1.2 "Plex Sans"; margin: 0 0 4px; }
+.month .lede { font-size: 14px; color: var(--ink-soft); margin: 0 0 14px; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.cal .dow { font: 500 11px "Plex Mono"; color: var(--ink-soft); text-align: center; }
+.cal button { aspect-ratio: 1; border: 0; border-radius: 4px; background: #e9ecec; color: var(--ink); font: 500 13px "Plex Mono";
+              cursor: pointer; position: relative; padding: 0; }
+.cal button:hover { background: #fff; }
+.cal button.on { outline: 3px solid var(--ink); outline-offset: 1px; }
+.cal button.abend { background: var(--alarm); color: #fff; }
+.cal button.resent { background: var(--amber); color: #fff; }
+.cal button.event::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 5px; height: 5px; margin-left: -2.5px;
+                           border-radius: 50%; background: var(--sea); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--ink-soft); margin: 10px 0 0; padding: 0; list-style: none; }
+.legend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.night { margin-top: 18px; border-left: 3px solid var(--ink); padding: 2px 0 2px 14px; }
+.night.abend { border-left-color: var(--alarm); }
+.night.resent { border-left-color: var(--amber); }
+.night h3 { font: 600 16px/1.3 "Plex Sans"; margin: 0 0 6px; }
+.night p { font-size: 15px; margin: 0 0 8px; }
+.night .jobs { display: flex; flex-wrap: wrap; gap: 6px; }
+.night .jobs button { font: 500 12px "Plex Mono"; background: var(--ink); color: #eef1f1; border: 0; border-radius: 3px; padding: 5px 8px; cursor: pointer; }
+.night .jobs button.bad { background: var(--alarm); }
+
+/* ---------------------------------------------------------- printer */
+.printer { margin-top: 56px; }
+.printer .lede { font-size: 15px; color: var(--ink-soft); max-width: 70ch; margin: 0 0 16px; }
+.picks { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; }
+.picks button { font: 400 14px "Plex Sans"; background: #e9ecec; border: 1px solid var(--floor-deep); border-radius: 999px; padding: 5px 14px; cursor: pointer; color: var(--ink); }
+.picks button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.picks label { font-size: 14px; color: var(--ink-soft); margin-left: 8px; }
+.picks input { font: 500 14px "Plex Mono"; width: 15ch; padding: 5px 8px; border: 1px solid var(--floor-deep); border-radius: 4px; background: #f4f6f6; }
+.feed { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+.paper {
+  --line: 1.5em; position: relative; background: var(--paper); color: var(--paper-ink);
+  font: 400 14px/1.5 "Plex Mono", monospace; white-space: pre; overflow-x: auto;
+  padding: var(--line) 46px calc(var(--line) * 2);
+  background-image:
+    radial-gradient(circle at 17px 50%, var(--floor) 6px, transparent 6.5px),
+    radial-gradient(circle at calc(100% - 17px) 50%, var(--floor) 6px, transparent 6.5px),
+    repeating-linear-gradient(var(--paper) 0 calc(var(--line) * 3), var(--bar) calc(var(--line) * 3) calc(var(--line) * 6));
+  background-size: 100% calc(var(--line)), 100% calc(var(--line)), 100% 100%;
+  background-position: 0 calc(var(--line) / 2 - .5em), 0 calc(var(--line) / 2 - .5em), 0 var(--line);
+  box-shadow: 0 1px 0 #fff inset, 0 14px 24px -16px rgba(30, 36, 39, .5);
+  flex: 1 1 760px; min-width: 0; max-width: 1080px; min-height: 22em;
+}
+.paper::before, .paper::after { content: ""; position: absolute; top: 0; bottom: 0; width: 34px; border-color: #c4d2c0; border-style: dashed; }
+.paper::before { left: 0; border-width: 0 1px 0 0; }
+.paper::after { right: 0; border-width: 0 0 0 1px; }
+.paper .bold { font-weight: 500; }
+.note { flex: 0 1 280px; font-size: 14px; color: var(--ink-soft); }
+.note p { margin: 0 0 10px; }
+
+footer { margin-top: 56px; font-size: 14px; color: var(--ink-soft); max-width: 74ch; }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+@keyframes blink { 50% { opacity: 0; } }
+.cursor { animation: blink 1.1s steps(1) infinite; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Nightshift <span class="sub">the overnight loan batch</span></h1>
+    <a class="repo" href="https://github.com/Michaelhoang8/nightshift">Source code on GitHub</a>
+  </header>
+  <p class="intro">Every night a credit union's computers settle the day: they take in the loan payments, charge interest, notice who has fallen behind and, at month end, print statements. This is that overnight run for a made-up credit union, written in COBOL and JCL. Below is its real output from November 2026: thirty nights on 12,000 loans, including one crash that operations fixed and restarted. Click a job on the screen, or a night on the calendar.</p>
+
+  <div class="desk">
+    <section aria-label="Job output, shown on a 3270 terminal">
+      <div class="terminal">
+        <div class="bezel">
+          <div class="screen" id="screen" tabindex="0" role="application" aria-label="SDSF job output browser. Arrow keys move, Enter opens, Escape or F3 goes back, Page Up and Page Down scroll."></div>
+        </div>
+        <div class="brand">
+          <span><span class="lamp" aria-hidden="true"></span>HARBOURLINE OPERATIONS</span>
+          <span class="keys">
+            <button data-key="F3" title="Go back">F3 End</button>
+            <button data-key="F7" title="Scroll up">F7 Up</button>
+            <button data-key="F8" title="Scroll down">F8 Down</button>
+            <button data-key="F10" title="Scroll left">F10 Left</button>
+            <button data-key="F11" title="Scroll right">F11 Right</button>
+          </span>
+        </div>
+      </div>
+      <p class="hint">Use the mouse, or the keyboard: <kbd>↑</kbd> <kbd>↓</kbd> to move, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to go back, <kbd>PgUp</kbd> <kbd>PgDn</kbd> to scroll. Commands: <kbd>ST</kbd> lists jobs, <kbd>S JOB00021</kbd> opens one.</p>
+      <ol class="steps" id="steps" aria-label="The six steps of one night"></ol>
+    </section>
+
+    <aside class="month" aria-label="The month">
+      <h2>November 2026</h2>
+      <p class="lede">One batch run per night. Pick a night to see what happened.</p>
+      <div class="cal" id="cal"></div>
+      <ul class="legend">
+        <li><i style="background:#e9ecec;border:1px solid #b4bbbf"></i>Finished normally</li>
+        <li><i style="background:var(--alarm)"></i>Crashed, fixed, restarted</li>
+        <li><i style="background:var(--amber)"></i>File refused, run again</li>
+        <li><i style="background:var(--sea);border-radius:50%"></i>Something unusual</li>
+      </ul>
+      <div class="night" id="night" aria-live="polite"></div>
+    </aside>
+  </div>
+
+  <section class="printer" aria-label="Printed statements">
+    <h2>The month-end statements</h2>
+    <p class="lede">On the last night the batch prints a statement for every open loan, 12,040 in all, on the 132-column printer. Here are a few hundred of them, as printed.</p>
+    <div class="picks" id="picks"></div>
+    <div class="feed">
+      <div class="paper" id="paper" aria-live="polite"></div>
+      <div class="note" id="paperNote"></div>
+    </div>
+  </section>
+
+  <footer>
+    <p>Everything here is invented: the credit union, its members and their loans. The COBOL programs run on GnuCOBOL; a small runner reads the JCL and imitates the mainframe's job entry system, so the logs look the way an operator would see them. Every balance on this page was checked against a separate model of the same rules, to the cent.</p>
+  </footer>
+</div>
+
+<script>
+const COLS = 80, BODY = 22;
+const $ = (s) => document.querySelector(s);
+const pad = (s, n) => (s.length >= n ? s.slice(0, n) : s + " ".repeat(n - s.length));
+const padL = (s, n) => (s.length >= n ? s.slice(-n) : " ".repeat(n - s.length) + s);
+const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const money = (s) => "$" + (s || "0").split(".")[0];
+
+let RUN, STM, jobs = [];
+const state = { screen: "ST", job: 0, dd: 0, top: 0, left: 0, cursor: 0, msg: null, night: null };
+
+/* ---------------------------------------------------------------- data helpers */
+function outcome(j) {
+  if (j.abend) return { text: "ABEND " + j.abend, cls: "rev" };
+  const cc = j.maxcc ?? 0;
+  const cls = cc >= 16 ? "p" : cc >= 8 ? "y" : cc >= 4 ? "tq" : "g";
+  return { text: "CC " + String(cc).padStart(4, "0"), cls };
+}
+const hhmm = (iso) => iso.slice(11, 19).replace(/:/g, ".");
+const nightJobs = (d) => jobs.filter((j) => j.bdate === d && j.jobname !== "LNINIT");
+function nightKind(d) {
+  const js = nightJobs(d);
+  if (js.some((j) => j.abend)) return "abend";
+  if (js.some((j) => j.maxcc === 16)) return "resent";
+  return "ok";
+}
+
+/* ---------------------------------------------------------------- screen */
+function seg(text, cls = "", attrs = "") { return { text, cls, attrs }; }
+function line(...segs) {           // pad a row to 80 columns
+  const used = segs.reduce((n, s) => n + s.text.length, 0);
+  if (used < COLS) segs.push(seg(" ".repeat(COLS - used)));
+  return segs;
+}
+function renderRows(rows) {
+  return rows.map((r) => {
+    if (typeof r === "string") return `<div class="row">${r}</div>`;
+    const cls = r.rowCls ? ` ${r.rowCls}` : "";
+    const attrs = r.rowAttrs || "";
+    const segs = r.segs || r;
+    return `<div class="row${cls}"${attrs}>` + segs.map((s) => s.cls || s.attrs
+      ? `<span class="${s.cls}"${s.attrs}>${esc(s.text)}</span>` : esc(s.text)).join("") + "</div>";
+  }).join("");
+}
+
+function header(title, right, cmdHint) {
+  const msg = state.msg;
+  const rightText = msg ? msg.text : right;
+  return [
+    line(seg(" Display  Filter  View  Print  Options  Search  Help", "w")),
+    line(seg("-".repeat(COLS), "b")),
+    line(seg(pad(title, COLS - rightText.length), "tq"), seg(rightText, msg ? msg.cls : "tq")),
+    "CMD",
+  ];
+}
+
+function stScreen() {
+  const rows = header("SDSF STATUS DISPLAY ALL CLASSES", `LINE ${state.top + 1}-${Math.min(state.top + BODY - 1, jobs.length)} (${jobs.length})`);
+  rows.push(line(seg("NP   JOBNAME  JobID    Owner    Prty Queue     C  Bus-Date Ended     Max-RC", "w")));
+  jobs.slice(state.top, state.top + BODY - 1).forEach((j, i) => {
+    const idx = state.top + i, o = outcome(j), selected = idx === state.cursor;
+    const ended = j.ended ? hhmm(j.ended) : "";
+    rows.push({
+      rowCls: "hot" + (selected ? " sel" : ""), rowAttrs: ` data-job="${idx}"`,
+      segs: line(seg(selected ? " S   " : "     ", "np"), seg(pad(j.jobname, 9), "w"), seg(pad(j.jobid, 9), "g"),
+        seg("OPSBATCH    1 PRINT     A  ", "g"), seg(pad(j.bdate, 9), "g"), seg(pad(ended, 10), "g"), seg(o.text, o.cls)),
+    });
+  });
+  return rows;
+}
+
+function ddScreen() {
+  const j = jobs[state.job];
+  const rows = header(`SDSF JOB DATA SET DISPLAY - JOB ${j.jobname} (${j.jobid})`, `LINE 1-${j.dds.length} (${j.dds.length})`);
+  rows.push(line(seg("NP   DDNAME   StepName ProcStep DSID Owner    C Dest      Rec-Cnt  Kind", "w")));
+  j.dds.slice(0, BODY - 1).forEach((d, i) => {
+    const selected = i === state.cursor;
+    const recs = d.records ?? d.text.split("\n").filter(Boolean).length;
+    const step = jobs[state.job].steps.find((s) => s.step === d.step);
+    const bad = step && step.status === "ABEND" && d.kind === "sysout";
+    const KINDS = { REJECTS: "records set aside", EXCEPT: "posting exceptions", EXTRACT: "collections list" };
+    const kind = d.kind === "dataset" ? (KINDS[d.dd] || "data set") : d.kind === "sysout" ? d.pgm + " output" : d.kind === "jcl" ? "the job's JCL" : "job log";
+    rows.push({
+      rowCls: "hot" + (selected ? " sel" : ""), rowAttrs: ` data-dd="${i}"`,
+      segs: line(seg(selected ? " S   " : "     ", "np"), seg(pad(d.dd, 9), d.kind === "dataset" ? "y" : "w"),
+        seg(pad(d.step, 9), "g"), seg(pad("", 9)), seg(padL(String(2 + i * 101), 4) + " ", "g"),
+        seg("OPSBATCH X LOCAL    ", "g"), seg(padL(String(recs), 7) + "  ", "g"), seg(pad(kind, 22), bad ? "r" : "tq")),
+    });
+  });
+  if (j.restart) rows.push(line(seg("     RESTARTED AT " + j.restart + ": STEPS BEFORE IT ARE NOT IN THIS JOB'S OUTPUT", "y")));
+  return rows;
+}
+
+function colorFor(text, kind) {
+  if (kind === "jcl") return text.startsWith("//*") ? "b" : text.startsWith("//") ? "g" : "w";
+  if (/ABEND|not numeric|error:|NOT ACCEPTED|DOES NOT MATCH|COMPLETION CODE|NOT EXECUTED|OUT OF BALANCE\s+[1-9]/i.test(text)) return "r";
+  if (/\*\*\*|RESTART|REJECTED\s|AUDIT|warning/i.test(text)) return "y";
+  if (/CONTROL TOTALS|BUSINESS DATE|\$HASP|^-{3}|----|PRINTING/.test(text)) return "w";
+  if (/^\s{2,}(R0\d|E0\d|L0\d|CUR|D01|D30|D60|D90)/.test(text)) return "tq";
+  return "g";
+}
+
+function brScreen() {
+  const j = jobs[state.job], d = j.dds[state.dd];
+  const lines = d.text.replace(/\n$/, "").split("\n");
+  const maxTop = Math.max(0, lines.length - (BODY - 2));
+  state.top = Math.min(state.top, maxTop);
+  const colInfo = `LINE ${state.top}       COLUMNS ${String(state.left + 1).padStart(2, "0")}- ${state.left + COLS}`;
+  const rows = header(`SDSF OUTPUT DISPLAY ${pad(j.jobname, 8)} ${j.jobid}  ${pad(d.dd, 8)}`, colInfo);
+  if (d.dsn) rows.splice(3, 0, line(seg("DSN=" + d.dsn, "y")));
+  const body = [], room = BODY - (d.dsn ? 1 : 0);
+  if (state.top === 0) body.push(line(seg(centre(" TOP OF DATA "), "b")));
+  lines.slice(state.top, state.top + room - body.length).forEach((t) => {
+    body.push(line(seg(pad(t.slice(state.left), COLS), colorFor(t, d.kind))));
+  });
+  if (body.length < room) body.push(line(seg(centre(" BOTTOM OF DATA "), "b")));
+  return rows.concat(body);
+}
+function centre(t) { const n = (COLS - t.length) / 2; return "*".repeat(Math.floor(n)) + t + "*".repeat(Math.ceil(n)); }
+
+function draw(keepFocus) {
+  const rows = state.screen === "ST" ? stScreen() : state.screen === "DD" ? ddScreen() : brScreen();
+  while (rows.length < 4 + BODY) rows.push(line(seg("")));
+  const cmdRow = `<div class="row"><span class="g">COMMAND INPUT ===&gt; </span><input class="cmd" id="cmd" aria-label="Command" spellcheck="false" autocomplete="off" maxlength="38">` +
+    `<span class="g">${" ".repeat(COLS - 19 - 38 - 17)}SCROLL ===&gt; </span><span class="tq">${state.screen === "BR" ? "PAGE" : "CSR "}</span></div>`;
+  const html = rows.map((r) => (r === "CMD" ? cmdRow : renderRows([r]))).join("");
+  const pf = renderRows([line(seg(" F1=HELP    F3=END     F5=IFIND   F7=UP      F8=DOWN    F10=LEFT   F11=RIGHT", "tq"))]);
+  const where = state.screen === "BR" ? "BROWSE" : state.screen === "DD" ? "JOBDS " : "STATUS";
+  const oia = renderRows([line(seg(" 4B  ", "tq"), seg("▓", "tq"), seg(`  ${where}  LNNIGHT ${RUN.month}`, "tq"),
+    seg(" ".repeat(32)), seg(padL(`${String(state.cursor + 5).padStart(3, "0")}/018`, 9), "tq"))]);
+  const screen = $("#screen");
+  const hadCmd = document.activeElement && document.activeElement.id === "cmd";
+  screen.innerHTML = html + pf + `<div class="oia">${oia}</div>`;
+  if (hadCmd || keepFocus === "cmd") $("#cmd").focus();
+  syncSteps();
+}
+
+/* ---------------------------------------------------------------- navigation */
+function openJob(idx, ddName, stepName) {
+  state.job = idx; state.msg = null;
+  const j = jobs[idx];
+  let dd = 0;
+  if (stepName) dd = Math.max(0, j.dds.findIndex((d) => d.step === stepName && d.dd === (ddName || "SYSOUT")));
+  else if (ddName) dd = Math.max(0, j.dds.findIndex((d) => d.dd === ddName));
+  if (ddName || stepName) { state.screen = "BR"; state.dd = dd; state.top = 0; state.left = 0; state.cursor = dd; }
+  else { state.screen = "DD"; state.cursor = 0; state.top = 0; }
+  if (j.bdate && RUN.days.includes(j.bdate)) selectNight(j.bdate, false);
+  draw();
+}
+function back() {
+  state.msg = null;
+  if (state.screen === "BR") { state.screen = "DD"; state.cursor = state.dd; state.top = 0; }
+  else if (state.screen === "DD") { state.screen = "ST"; state.cursor = state.job; state.top = Math.max(0, state.job - 10); }
+  draw();
+}
+function enter() {
+  if (state.screen === "ST") openJob(state.cursor);
+  else if (state.screen === "DD") { state.dd = state.cursor; state.screen = "BR"; state.top = 0; state.left = 0; draw(); }
+}
+function move(delta) {
+  if (state.screen === "BR") { scroll(delta); return; }
+  const max = state.screen === "ST" ? jobs.length - 1 : Math.min(jobs[state.job].dds.length, BODY - 1) - 1;
+  state.cursor = Math.max(0, Math.min(max, state.cursor + delta));
+  if (state.screen === "ST") {
+    if (state.cursor < state.top) state.top = state.cursor;
+    if (state.cursor >= state.top + BODY - 1) state.top = state.cursor - BODY + 2;
+  }
+  draw();
+}
+function scroll(delta) {
+  if (state.screen === "ST") { state.top = Math.max(0, Math.min(jobs.length - BODY + 1, state.top + delta)); state.cursor = Math.max(state.top, Math.min(state.cursor, state.top + BODY - 2)); }
+  else if (state.screen === "BR") state.top = Math.max(0, state.top + delta);
+  draw();
+}
+function key(k) {
+  const page = BODY - 2;
+  if (k === "F3") back();
+  else if (k === "F7") state.screen === "DD" ? move(-1) : scroll(-page);
+  else if (k === "F8") state.screen === "DD" ? move(1) : scroll(page);
+  else if (k === "F10") { state.left = Math.max(0, state.left - 40); draw(); }
+  else if (k === "F11") { state.left += 40; draw(); }
+}
+function command(raw) {
+  const c = raw.trim().toUpperCase();
+  if (!c) return enter();
+  let m;
+  if (c === "ST" || c === "=ST") { state.screen = "ST"; state.cursor = 0; state.top = 0; state.msg = null; }
+  else if ((m = c.match(/^S(?:ELECT)?\s+(JOB\d{1,5})$/))) {
+    const id = "JOB" + m[1].slice(3).padStart(5, "0");
+    const i = jobs.findIndex((j) => j.jobid === id);
+    if (i >= 0) return openJob(i);
+    state.msg = { text: `JOB ${id} NOT FOUND`, cls: "r" };
+  } else if (c === "TOP" || c === "M") { state.top = 0; }
+  else if (c === "BOT" || c === "BOTTOM") { state.top = 1e6; }
+  else if (c === "HELP" || c === "F1") state.msg = { text: "CMDS: ST  S JOBnnnnn  TOP  BOT", cls: "w" };
+  else state.msg = { text: `COMMAND ${c.slice(0, 18)} NOT RECOGNISED`, cls: "r" };
+  draw("cmd");
+}
+
+/* ---------------------------------------------------------------- the six steps */
+const STEPS = [
+  ["STEP010", "Check the day's transactions", "LNVAL"], ["STEP020", "Sort them by loan", "SORT"],
+  ["STEP030", "Post them to the loans", "LNPOST"], ["STEP040", "Charge interest, age missed payments", "LNACCR"],
+  ["STEP050", "Print statements at month end", "LNSTMT"], ["STEP060", "Send late loans to collections", "LNXTRT"],
+];
+function syncSteps() {
+  const j = jobs[state.job];
+  const isNight = j && j.jobname === "LNNIGHT";
+  $("#steps").innerHTML = STEPS.map(([id, what]) => {
+    const s = isNight && j.steps.find((x) => x.step === id);
+    let rc = "not run", cls = "skip";
+    if (s && s.status === "ABEND") { rc = "abend " + s.abend; cls = "bad"; }
+    else if (s && s.status === "OK") { rc = "return code " + s.rc; cls = s.rc >= 8 ? "bad" : ""; }
+    else if (!isNight) rc = "";
+    return `<li class="${cls}"><button data-step="${id}" ${s ? "" : "disabled"}><span class="id">${id}</span><span class="what">${what}</span><span class="rc">${rc}</span></button></li>`;
+  }).join("");
+}
+
+/* ---------------------------------------------------------------- calendar */
+const STORIES = {
+  conversion: "Before the batch, a CONVERT job added 40 loans moved over from a credit union that Harbourline took over. One of them arrived with its interest rate left blank. Nothing checked it.",
+  abend: (loan, fix) => `The interest step crashed on loan ${loan}: its rate was blank, and COBOL stops dead when arithmetic meets something that isn't a number (an S0C7 abend). The step had already saved its place every 2,000 loans. Operations set the rate to ${fix} under a change ticket, then restarted the job from that step; it picked up after the last saved loan, so nobody was charged interest twice. The load program was then fixed to refuse a rate that isn't a number.`,
+  truncated: "The payments file arrived cut short. Its last record says how many records and dollars should be there, and they didn't match, so the batch refused the whole file rather than post half a day. A complete copy was sent again and the night run again.",
+  burst: "A payment channel sent 14 records with garbled amounts. Validation set them aside for follow-up and the rest of the night ran normally.",
+  monthEnd: (n) => `Month end. ${n} statements printed, and every one balanced: opening amount plus charges minus payments came to the closing amount.`,
+};
+function weekday(d) { return new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6)).toLocaleDateString("en-CA", { weekday: "long", day: "numeric", month: "long" }); }
+
+function buildCalendar() {
+  const first = RUN.days[0];
+  const lead = new Date(+first.slice(0, 4), +first.slice(4, 6) - 1, 1).getDay();
+  let html = ["S", "M", "T", "W", "T", "F", "S"].map((d) => `<span class="dow" aria-hidden="true">${d}</span>`).join("");
+  html += "<span></span>".repeat(lead);
+  for (const d of RUN.days) {
+    const kind = nightKind(d), day = +d.slice(6);
+    const event = d === RUN.incident.conversion || day === 12 || d === RUN.days[RUN.days.length - 1];
+    html += `<button data-night="${d}" class="${kind === "ok" ? "" : kind} ${event ? "event" : ""}" aria-label="${weekday(d)}">${day}</button>`;
+  }
+  $("#cal").innerHTML = html;
+}
+function selectNight(d, openTerminal = true) {
+  state.night = d;
+  document.querySelectorAll(".cal button").forEach((b) => b.classList.toggle("on", b.dataset.night === d));
+  const js = nightJobs(d), kind = nightKind(d), main = js.find((j) => j.jobname === "LNNIGHT" && !j.restart) || js[0];
+  const last = [...js].reverse().find((j) => j.jobname === "LNNIGHT") || main;
+  const f = { ...main.figures, ...last.figures };
+  const parts = [];
+  if (d === RUN.incident.conversion) parts.push(STORIES.conversion);
+  if (kind === "abend") parts.push(STORIES.abend(RUN.incident.loan, RUN.incident.fix));
+  if (kind === "resent") parts.push(STORIES.truncated);
+  if (+d.slice(6) === 12) parts.push(STORIES.burst);
+  if (f.statements) parts.push(STORIES.monthEnd(f.statements));
+  const plain = `Posted ${money(f.payments)} in payments and ${money(f.draws)} in credit-line advances. ${f.rejected || 0} records were set aside at the check, ${f.exceptions || 0} more at posting. Interest charged: ${money(f.interest)}. ${f.extracted || 0} late loans went to collections${+f.writeoffs ? `, and ${f.writeoffs} were written off at 120 days late` : ""}.`;
+  const night = $("#night");
+  night.className = "night " + (kind === "ok" ? "" : kind);
+  night.innerHTML = `<h3>${weekday(d)}</h3>` + parts.map((p) => `<p>${p}</p>`).join("") + `<p>${plain}</p>` +
+    `<div class="jobs">${js.map((j) => `<button data-open="${jobs.indexOf(j)}" class="${j.abend || j.maxcc >= 16 ? "bad" : ""}">${j.jobid} ${j.jobname} ${outcome(j).text}</button>`).join("")}</div>`;
+  if (openTerminal) openJob(jobs.indexOf(main));
+}
+
+/* ---------------------------------------------------------------- statements */
+const GROUPS = [
+  ["featured", "The loan from the incident"], ["late", "Behind on payments"], ["writeoff", "Written off"],
+  ["hardship", "Hardship arrangement"], ["credit", "Line of credit"], ["other", "Up to date"],
+];
+const groups = {};
+function classify(id, page) {
+  if (id === STM.featured) return "featured";
+  if (/WRITTEN OFF/.test(page)) return "writeoff";
+  if (/HARDSHIP/.test(page)) return "hardship";
+  if (/DAYS PAST DUE\s+[1-9]/.test(page)) return "late";
+  if (/LINE OF CREDIT/.test(page)) return "credit";
+  return "other";
+}
+function printPage(text) {           // ASA carriage control in column 1
+  const out = [];
+  for (const raw of text.split("\n")) {
+    const cc = raw[0], body = raw.slice(1);
+    if (cc === "0") out.push("");
+    if (cc === "-") out.push("", "");
+    out.push(body);
+  }
+  return out.map((l) => (/CLOSING AMOUNT|HARBOURLINE/.test(l) ? `<span class="bold">${esc(l)}</span>` : esc(l))).join("\n");
+}
+const NOTES = {
+  featured: "This loan came over from the acquired credit union with no interest rate. After the fix it was charged interest from 19 November at the corrected rate, and only once.",
+  late: "Payments that are missed move into PAST DUE. On the 15th day late a $25 fee is charged; the bucket moves from 1 to 30, 60 and 90 days.",
+  writeoff: "At 120 days past due the loan is written off: it stops charging interest and goes to recoveries.",
+  hardship: "A member in hardship has interest and late fees paused until the arrangement ends.",
+  credit: "Lines of credit can be drawn on up to their limit; the minimum payment is 3% of the balance or $25.",
+  other: "Payments pay any fees first, then interest, then principal. Anything paid early is held and used when the next payment falls due.",
+};
+function showStatement(id) {
+  const page = STM.pages[id];
+  if (!page) return;
+  const g = classify(id, page);
+  $("#paper").innerHTML = printPage(page);
+  $("#paperNote").innerHTML = `<p>${NOTES[g]}</p>`;
+  document.querySelectorAll(".picks button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.group === g));
+  $("#loanId").value = id;
+}
+function buildPicks() {
+  for (const [id, page] of Object.entries(STM.pages)) (groups[classify(id, page)] ||= []).push(id);
+  const btns = GROUPS.filter(([g]) => groups[g]).map(([g, label]) => `<button data-group="${g}" aria-pressed="false">${label}</button>`).join("");
+  $("#picks").innerHTML = btns + `<label for="loanId">or a loan number</label><input id="loanId" list="loanList" spellcheck="false">` +
+    `<datalist id="loanList">${Object.keys(STM.pages).map((k) => `<option value="${k}">`).join("")}</datalist>`;
+  const cursor = {};
+  $("#picks").addEventListener("click", (e) => {
+    const g = e.target.dataset && e.target.dataset.group;
+    if (!g) return;
+    cursor[g] = ((cursor[g] ?? -1) + 1) % groups[g].length;
+    showStatement(groups[g][cursor[g]]);
+  });
+  $("#loanId").addEventListener("change", (e) => showStatement(e.target.value.trim().toUpperCase()));
+  showStatement(STM.featured in STM.pages ? STM.featured : Object.keys(STM.pages)[0]);
+}
+
+/* ---------------------------------------------------------------- wiring */
+function fit() {                     // size the 3270 font so 80 columns fill the glass
+  const scr = $("#screen");
+  const probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;font:100px Term3270";
+  probe.textContent = "M".repeat(10);
+  document.body.appendChild(probe);
+  const ratio = probe.getBoundingClientRect().width / 1000;
+  probe.remove();
+  const inner = scr.clientWidth - parseFloat(getComputedStyle(scr).paddingLeft) * 2;
+  scr.style.fontSize = Math.max(8.5, Math.min(22, inner / (COLS * ratio) - 0.05)) + "px";
+}
+
+async function main() {
+  [RUN, STM] = await Promise.all([fetch("data/run.json").then((r) => r.json()), fetch("data/statements.json").then((r) => r.json())]);
+  jobs = RUN.jobs;
+  await document.fonts.load("20px Term3270");
+  buildCalendar();
+  buildPicks();
+  const abend = jobs.findIndex((j) => j.abend);
+  state.cursor = Math.max(0, abend); state.top = Math.max(0, abend - 12); state.job = abend;
+  const j = jobs[abend];
+  state.msg = { text: `${j.jobid} ${j.jobname} ABEND ${j.abend} ${hhmm(j.ended)}`, cls: "r" };
+  selectNight(j.bdate, false);
+  state.job = abend;
+  fit(); draw();
+  addEventListener("resize", () => { fit(); });
+
+  const scr = $("#screen");
+  scr.addEventListener("click", (e) => {
+    const row = e.target.closest("[data-job],[data-dd]");
+    if (row && row.dataset.job !== undefined) { state.cursor = +row.dataset.job; openJob(+row.dataset.job); }
+    else if (row) { state.cursor = +row.dataset.dd; enter(); }
+  });
+  scr.addEventListener("wheel", (e) => { if (state.screen !== "DD") { e.preventDefault(); scroll(Math.sign(e.deltaY) * 3); } }, { passive: false });
+  scr.addEventListener("keydown", (e) => {
+    const inCmd = e.target.id === "cmd";
+    const map = { ArrowUp: () => move(-1), ArrowDown: () => move(1), PageUp: () => key("F7"), PageDown: () => key("F8"),
+      Escape: back, F3: back, F7: () => key("F7"), F8: () => key("F8"), F10: () => key("F10"), F11: () => key("F11"),
+      ArrowLeft: () => !inCmd && key("F10"), ArrowRight: () => !inCmd && key("F11"), Home: () => !inCmd && (state.top = 0, draw()) };
+    if (e.key === "Enter") { e.preventDefault(); inCmd ? command(e.target.value) : enter(); return; }
+    if (map[e.key]) { e.preventDefault(); map[e.key](); }
+    else if (!inCmd && e.key.length === 1 && /[a-z=]/i.test(e.key)) { $("#cmd").focus(); }
+  });
+  document.querySelector(".keys").addEventListener("click", (e) => { const k = e.target.dataset.key; if (k) { key(k); scr.focus(); } });
+  $("#cal").addEventListener("click", (e) => { const d = e.target.dataset.night; if (d) selectNight(d); });
+  $("#night").addEventListener("click", (e) => { const i = e.target.dataset.open; if (i !== undefined) openJob(+i); });
+  $("#steps").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-step]");
+    if (b) openJob(state.job, "SYSOUT", b.dataset.step);
+  });
+}
+main();
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+name: batch
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GnuCOBOL
+        run: sudo apt-get update -q && sudo apt-get install -y -q gnucobol3
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+      - name: Fixed-format source stays inside column 72
+        run: "! awk 'length($0)>72 {print FILENAME\":\"FNR; bad=1} END {exit !bad}' src/*.cbl copy/*.cpy tests/cobol/*.cbl"
+      - name: Compile
+        run: make
+      - name: Scenario tests and a full 12,000-loan month
+        run: make test
+      - name: Month summary
+        if: always()
+        run: |
+          for f in spool/JOB*/JESMSGLG.txt; do grep -h 'ENDED' "$f"; done | tail -40
+
+  pages:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
