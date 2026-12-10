@@ -167,6 +167,15 @@ def test_restart_resumes_after_the_last_checkpoint_without_double_counting(bank)
     bank.assert_matches_model()
 
 
+def test_load_refuses_a_loan_whose_rate_is_not_a_number(bank):
+    """Regression for the incident: the migrated loan never reaches the master."""
+    p, model_rejects = bank.load([loan("CU20000001"), loan("CU20000017", rate_raw="      ")], "20261118")
+    assert p.returncode == 4
+    assert ("CU20000017", "L04") in model_rejects
+    assert "L04" in (bank.dir / "loadrej.20261118").read_text()
+    assert list(bank.dump()) == ["CU20000001"]
+
+
 def _card(bank, text):
     f = bank.dir / "sysin"
     f.write_text(text + "\n")

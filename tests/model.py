@@ -123,6 +123,9 @@ class Book:
             if not all(x.isdigit() for x in dates):
                 rejects.append((r[:10], "L02"))
                 continue
+            if not r[59:65].isdigit():
+                rejects.append((r[:10], "L04"))
+                continue
             if r[:10] in self.loans:
                 rejects.append((r[:10], "L03"))
                 continue

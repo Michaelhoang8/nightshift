@@ -10,7 +10,7 @@
       * DD LOANMST  LOAN MASTER (INDEXED)                              *
       * DD REJECTS  RECORDS THAT COULD NOT BE LOADED (REJREC)          *
       *                                                                *
-      * REJECTS  L01 AMOUNT  L02 DATE  L03 DUPLICATE KEY               *
+      * REJECTS  L01 AMOUNT  L02 DATE  L03 DUPLICATE KEY  L04 RATE     *
       *                                                                *
       * RC 0 ALL LOADED, 4 SOME REJECTED, 16 BAD PARM OR OPEN FAILURE  *
       *================================================================*
@@ -108,6 +108,12 @@
                  OR SD-OPEN-DATE NOT NUMERIC
                    MOVE 'L02' TO RJ-CODE
                    MOVE 'DATE FIELD NOT NUMERIC' TO RJ-TEXT
+                   PERFORM 7000-REJECT
+      *        ADDED AFTER THE 19 NOV 2026 S0C7 (SEE DOCS/INCIDENT.MD):
+      *        A RATE THAT IS NOT A NUMBER NEVER REACHES THE MASTER
+               WHEN SD-RATE NOT NUMERIC
+                   MOVE 'L04' TO RJ-CODE
+                   MOVE 'INTEREST RATE NOT NUMERIC' TO RJ-TEXT
                    PERFORM 7000-REJECT
                WHEN OTHER
                    PERFORM 3000-BUILD-MASTER

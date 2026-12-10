@@ -38,6 +38,10 @@ def test_every_night_finished(month):
     assert [j["maxcc"] for j in nights].count(16) == 1     # the truncated file
 
 
+def test_nothing_abends_since_the_load_fix(month):
+    assert not [j["jobid"] for j in _jobs() if j["abend"]]
+
+
 def test_cobol_and_model_agree_to_the_cent(month):
     book, stats = replay()
     rows = {r["id"].strip(): {k: v.strip() for k, v in r.items()}
@@ -46,3 +50,11 @@ def test_cobol_and_model_agree_to_the_cent(month):
     bad = [(lid, k) for lid, l in book.loans.items() for k, v in loan_row(l).items() if rows[lid][k] != v]
     assert not bad, bad[:10]
     assert stats["out_of_balance"] == 0
+
+
+def test_migrated_loan_with_no_rate_was_held_back(month):
+    scenario = json.loads((ROOT / "datasets" / "scenario.json").read_text())
+    conv = next(j for j in _jobs() if j["jobname"] == "LNCONV")
+    assert conv["maxcc"] == 4
+    rejects = (ROOT / "spool" / conv["jobid"] / "STEP010.REJECTS.txt").read_text()
+    assert scenario["bad_rate_loan"] in rejects and "L04" in rejects
