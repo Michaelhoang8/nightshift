@@ -18,6 +18,10 @@ statement for every loan.
 The site shows the job output on a working 3270-style screen and the
 statements on line-printer paper, exactly as the programs wrote them.
 
+The list of late loans the batch writes each night feeds
+[**dayshift**](https://github.com/Michaelhoang8/dayshift), a Salesforce app
+where the collections team works it in the morning.
+
 ## The month in three nights
 
 | | |
