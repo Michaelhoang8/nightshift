@@ -3,7 +3,7 @@
 # data exception the way it would on the mainframe.
 COBC     ?= cobc
 COBFLAGS ?= -debug -I copy -A -U_FORTIFY_SOURCE
-PROGRAMS := LNLOAD LNVAL LNPOST LNACCR LNSTMT LNXTRT LNDUMP LNFIX
+PROGRAMS := LNLOAD LNVAL LNPOST LNACCR LNSTMT LNXTRT LNDUMP LNFIX LNCRUMB
 
 all: $(addprefix bin/,$(PROGRAMS)) bin/DTUTIL.so
 
@@ -27,4 +27,5 @@ bin/BLANKRT: tests/cobol/BLANKRT.cbl copy/LOANREC.cpy | bin
 
 test: all bin/BLANKRT
 	python3 -m pytest -q tests
+	node --test crumbs/crumbs.test.mjs
 .PHONY: test

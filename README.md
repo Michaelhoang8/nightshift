@@ -1,13 +1,10 @@
 # Nightshift
 
-**Every night a bank's computers settle the day. This is that overnight run
-for a made-up credit union, written in COBOL, and a month of it running:
-12,000 loans, 30 nights, and one crash at 23:35 that was fixed and restarted
-before half past midnight.**
-
-[**See the month's output in your browser →**](https://michaelhoang8.github.io/nightshift/)
-
 ![Browsing the month's job output and statements](docs/media/demo.webp)
+
+**Every night a bank's computers settle the day. This is that overnight run for a made-up credit union, written in COBOL, and a month of it running: 12,000 loans, 30 nights, and one crash at 23:35 that was fixed and restarted before half past midnight.**
+
+[**See the month's output**](https://michaelhoang8.github.io/nightshift/) · [**Play “Half a cent”**](https://michaelhoang8.github.io/nightshift/half-a-cent.html)
 
 Each night the batch checks the day's loan payments and refuses anything
 that doesn't add up. It posts the payments and charges interest. It notices
@@ -32,6 +29,22 @@ where the collections team works it in the morning.
 
 ![A month-end statement on greenbar paper](docs/media/statement.png)
 
+## Half a cent
+
+![An arcade coin machine. Pick a way to round and a year of leftover fractions drops into the borrowers' tray or the lender's](docs/media/half-a-cent.webp)
+
+Interest hardly ever comes to a whole number of cents, so every night there's a bit left over on every loan. [This page](https://michaelhoang8.github.io/nightshift/half-a-cent.html) lets you choose what happens to it and drops a year of it into somebody's tray. On 10,000 real loans worth $164 million:
+
+| What to do with the fraction | In COBOL | Off by, after a year |
+|---|---|---:|
+| Round to the nearest cent | `ROUNDED` | $46.90 to the borrowers |
+| Drop it | nothing at all | **$17,884** to the borrowers |
+| Always round up | `ROUNDED MODE IS AWAY-FROM-ZERO` | **$18,116** to the lender |
+
+So one forgotten word costs $17,884, and COBOL doesn't warn you. The most it moves any single loan is $3.07 in the year, so nobody would complain. You'd only find it by adding everything up. People also argue about which way an exact half should go. In 120,000 loan-months it never came up once.
+
+[`LNCRUMB`](src/LNCRUMB.cbl) does the sums in COBOL, [`crumbs/`](crumbs) does them for the page, and a Python test does them with exact fractions. All three agree to the cent. The loans are LendingClub's from early 2018, using only amount, rate and length, and assuming everyone pays on time.
+
 ## Is it right?
 
 The batch is tested against a second, independent version of the same rules,
@@ -54,20 +67,21 @@ Scenario tests then check one behaviour at a time on small books:
 ```
 $ make test
 ..................                                                       [100%]
-19 passed in 8.0s
+22 passed in 9.6s
 ```
 
 ## What's in here
 
 | | |
 |---|---|
-| `src/` | Nine COBOL programs: load, validate, post, accrue, statements, extract, fix, unload, and a date subprogram (rules in [docs/how-it-works.md](docs/how-it-works.md)) |
+| `src/` | Ten COBOL programs: load, validate, post, accrue, statements, extract, fix, unload, the leftover fractions, and a date subprogram (rules in [docs/how-it-works.md](docs/how-it-works.md)) |
 | `copy/` | Record layouts (copybooks). Money is packed decimal. |
 | `jcl/` | The job decks: `NIGHTLY`, `INITLOAD`, `CONVERT`, `FIXLOAN` |
 | `tools/minijes.py` | Runs the JCL: steps, return codes, `COND`, `RESTART`, generation data sets, temporary data sets, SORT, and job logs in JES2 style |
 | `tools/gen_data.py` | Makes the fictional loan book and a month of daily transaction files, with the incidents built in |
 | `tools/run_month.py` | Runs the month the way operations would, including the fix and the restart |
 | `tests/` | The Python model, the month reconciliation and the scenario tests |
+| `crumbs/` | Half a cent: the loans, the page's own sums and its tests |
 | `site/` | The browser viewer, with the November run's output in `site/data/` |
 
 ## Run it

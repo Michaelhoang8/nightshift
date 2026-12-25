@@ -1,0 +1,5 @@
+*.woff2 binary
+*.webp binary
+site/fonts/LICENSE* -text -whitespace
+site/half-a-cent.html linguist-generated
+crumbs/loans.csv linguist-generated
